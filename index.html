@@ -75,7 +75,7 @@
 <header>
   <div class="merry">Merry Christmas</div>
   <h1><span class="bless-name">王幸怡</span><span class="bless-wish">一切安好</span></h1>
-  <div class="hint">拖动旋转 · 点树上的照片飞到眼前，再点飞回 · 张掌散开跟手 · 握拳成树 · 比心成爱心</div>
+  <div class="hint">拖动旋转 · 点树上的照片飞到眼前，再点飞回 · 张掌散开粒子跟手转 · 握拳成树 · 比心成王幸怡</div>
 </header>
 
 <div id="status"></div>
@@ -4881,77 +4881,41 @@ function heartBeat(t){                     /* 双跳心跳：咚-咚，粒子与
   var d1=ph-0.10, d2=ph-0.30;
   return 0.07*Math.exp(-d1*d1/0.0035)+0.045*Math.exp(-d2*d2/0.0055);
 }
-var heartSegs=[                            /* 六段贝塞尔，左右严格镜像，宽5.43 高5.04 */
-  [[0,1.62],[0.50,2.42],[1.42,2.66],[2.08,2.30]],
-  [[2.08,2.30],[2.74,1.94],[2.86,1.02],[2.56,0.32]],
-  [[2.56,0.32],[2.24,-0.58],[1.12,-1.68],[0,-2.58]],
-  [[0,-2.58],[-1.12,-1.68],[-2.24,-0.58],[-2.56,0.32]],
-  [[-2.56,0.32],[-2.86,1.02],[-2.74,1.94],[-2.08,2.30]],
-  [[-2.08,2.30],[-1.42,2.66],[-0.50,2.42],[0,1.62]]
-];
-var heartPoly=[];
-heartSegs.forEach(function(seg){
-  for(var k=0;k<90;k++){
-    var t=k/90, u=1-t;
-    heartPoly.push([
-      u*u*u*seg[0][0]+3*u*u*t*seg[1][0]+3*u*t*t*seg[2][0]+t*t*t*seg[3][0],
-      u*u*u*seg[0][1]+3*u*u*t*seg[1][1]+3*u*t*t*seg[2][1]+t*t*t*seg[3][1]]);
+/* 比心时粒子聚成的不是爱心，是“王幸怡”三个字：
+   先把字画到离屏画布上，再按字的笔画取点，每个小圆球落到一个笔画点上 */
+var textCanvas=document.createElement('canvas');
+textCanvas.width=960; textCanvas.height=320;
+var textCtx=textCanvas.getContext('2d');
+textCtx.fillStyle='#fff';
+textCtx.font='900 250px "Ma Shan Zheng","Microsoft YaHei",sans-serif';
+textCtx.textAlign='center'; textCtx.textBaseline='middle';
+textCtx.fillText('王幸怡',480,168);
+var textData=textCtx.getImageData(0,0,960,320).data;
+var textPts=[];
+for(var ty=0;ty<320;ty+=2){
+  for(var tx=0;tx<960;tx+=2){
+    if(textData[(ty*960+tx)*4+3]>128) textPts.push([tx,ty]);
   }
-});
-function pointInHeart(x,y){
-  var inside=false;
-  for(var a=0,b=heartPoly.length-1;a<heartPoly.length;b=a++){
-    var xa=heartPoly[a][0], ya=heartPoly[a][1];
-    var xb=heartPoly[b][0], yb=heartPoly[b][1];
-    if((ya>y)!==(yb>y) && x<(xb-xa)*(y-ya)/(yb-ya)+xa) inside=!inside;
-  }
-  return inside;
 }
-var heartRight=heartPoly.slice(0,271);     /* 右半轮廓：凹口→右叶→心尖 */
-var heartRightCum=[0];
-for(var ri=1;ri<heartRight.length;ri++){
-  var rdx=heartRight[ri][0]-heartRight[ri-1][0];
-  var rdy=heartRight[ri][1]-heartRight[ri-1][1];
-  heartRightCum.push(heartRightCum[ri-1]+Math.sqrt(rdx*rdx+rdy*rdy));
-}
-var heartRightLen=heartRightCum[heartRightCum.length-1];
+if(!textPts.length){ for(var fx=0;fx<960;fx+=4) for(var fy=0;fy<320;fy+=4) textPts.push([fx,fy]); }
 (function(){
-  var outlinePairs=0;
-  for(var p=0;p<MAX/2;p++){
-    var isOutline=(p%25)<3;                /* 12% 轮廓 / 88% 内部，任意密度档都成比例 */
-    var x,y,z;
-    if(isOutline){
-      /* 黄金角低差异序列取弧长：任意截断（调低粒子密度）轮廓都均匀不断档 */
-      var frac=outlinePairs*0.61803398875+Math.random()*0.004;
-      var s=(frac-Math.floor(frac))*heartRightLen;
-      outlinePairs++;
-      var lo=0, hi=heartRightCum.length-1;
-      while(lo<hi){ var mid=(lo+hi)>>1;
-        if(heartRightCum[mid]<s) lo=mid+1; else hi=mid; }
-      var idx=Math.max(1,lo);
-      var segLen=heartRightCum[idx]-heartRightCum[idx-1];
-      var f=segLen>0?(s-heartRightCum[idx-1])/segLen:0;
-      x=heartRight[idx-1][0]+(heartRight[idx][0]-heartRight[idx-1][0])*f;
-      y=heartRight[idx-1][1]+(heartRight[idx][1]-heartRight[idx-1][1])*f;
-      z=(Math.random()-0.5)*0.14;
-    }else{
-      var tries=0;
-      do{ x=Math.random()*2.72; y=-2.58+Math.random()*5.05; tries++; }
-      while(!pointInHeart(x,y)&&tries<80);
-      x*=0.985; y=-0.05+(y+0.05)*0.985;    /* 略收进轮廓内，边缘不发毛 */
-      z=(Math.random()-0.5)*0.36;
-    }
-    var gradT=Math.min(1,Math.max(0,(y+2.58)/5.04));
-    for(var m=0;m<2;m++){                  /* 镜像双胞胎：位置/深度/节拍完全对称 */
-      var i=p*2+m;
-      heartPos[i*3]=m?-x:x;
-      heartPos[i*3+1]=y+heartCY;
-      heartPos[i*3+2]=z;
-      heartInfo[i*2]=isOutline?1:0;
-      heartInfo[i*2+1]=gradT;
-    }
-    rands[p*2+1]=rands[p*2];
-    kinds[p*2+1]=kinds[p*2];
+  for(var p=0;p<MAX;p++){
+    var s=textPts[(Math.random()*textPts.length)|0];
+    var px=s[0], py=s[1];
+    var x=(px/960-0.5)*5.6;
+    var y=(0.5-py/320)*1.867+heartCY;
+    var z=(Math.random()-0.5)*0.3;
+    heartPos[p*3]=x;
+    heartPos[p*3+1]=y;
+    heartPos[p*3+2]=z;
+    /* 笔画边缘的点更亮，字形轮廓清晰 */
+    var edge=false;
+    if(px>2&&textData[(py*960+px-2)*4+3]<=128) edge=true;
+    if(px<958&&textData[(py*960+px+2)*4+3]<=128) edge=true;
+    if(py>2&&textData[((py-2)*960+px)*4+3]<=128) edge=true;
+    if(py<318&&textData[((py+2)*960+px)*4+3]<=128) edge=true;
+    heartInfo[p*2]=edge?1:0;
+    heartInfo[p*2+1]=Math.min(1,Math.max(0,(y+0.753)/1.866));
   }
 })();
 var pGeo=new THREE.BufferGeometry();
@@ -5050,43 +5014,7 @@ treeGroup.add(points);
 pGeo.setDrawRange(0,12000);
 
 /* 爱心实心芯：粉红→红渐变打底，粒子在上面发光，整颗实心不透空 */
-var heartShape=new THREE.Shape();
-heartShape.moveTo(0,1.62);
-heartSegs.forEach(function(seg){
-  heartShape.bezierCurveTo(seg[1][0],seg[1][1],seg[2][0],seg[2][1],seg[3][0],seg[3][1]);
-});
-var heartGeo=new THREE.ShapeGeometry(heartShape,36);
-var heartVert=[
-  'varying vec2 vPos;',
-  'void main(){ vPos=position.xy;',
-  '  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }'
-].join('\n');
-var heartCore=new THREE.Mesh(heartGeo,new THREE.ShaderMaterial({
-  uniforms:{uHeart:pUniforms.uHeart,uTime:pUniforms.uTime},
-  transparent:true,depthWrite:false,side:THREE.DoubleSide,
-  vertexShader:heartVert,
-  fragmentShader:[
-    'uniform float uHeart; uniform float uTime; varying vec2 vPos;',
-    'void main(){',
-    '  float gt=clamp((vPos.y+2.58)/5.04,0.0,1.0);',
-    '  vec3 col=mix(vec3(0.62,0.0,0.14),vec3(1.0,0.10,0.32),smoothstep(0.0,0.55,gt));',
-    '  col=mix(col,vec3(1.0,0.48,0.62),smoothstep(0.55,1.0,gt));',   /* 顶粉红→底深红 */
-    '  float r=length(vec2(vPos.x/2.85,(vPos.y-0.02)/2.68));',
-    '  col*=1.10-0.32*smoothstep(0.45,1.02,r);',                     /* 中间鼓、边缘收，饱满立体 */
-    '  vec2 hd=(vPos-vec2(-0.75,1.20))/vec2(1.55,1.30);',
-    '  col+=vec3(1.0,0.72,0.78)*exp(-dot(hd,hd))*0.34;',             /* 左上高光 */
-    '  float bph=fract(uTime*1.05);',
-    '  float bd1=bph-0.10; float bd2=bph-0.30;',
-    '  float beat=0.07*exp(-bd1*bd1/0.0035)+0.045*exp(-bd2*bd2/0.0055);',
-    '  col*=1.0+beat*2.4;',                                          /* 搏动时整颗发亮 */
-    '  float a=smoothstep(0.30,0.92,uHeart)*0.96;',
-    '  gl_FragColor=vec4(col,a);',
-    '}'
-  ].join('\n')
-}));
-heartCore.position.set(0,heartCY,-0.06);
-heartCore.renderOrder=-1;
-treeGroup.add(heartCore);
+/* 没有实心爱心芯：比心时只有粒子拼成的“王幸怡”，不要爱心形状 */
 
 /* 通用柔光点（灯串 / 背景光斑 / 星尘） */
 function glowPoints(pos,col,siz,alpha,scale,fadeMorph){
@@ -5780,16 +5708,11 @@ function rainbowFlakeTexture(){   /* 六条枝各一种颜色的五彩雪花 */
 
 /* ---------- 状态与交互 ---------- */
 var morphTarget=0, morph=0;              // 0 聚合 1 散开
-var heartTarget=0, heartM=0;             // 0 不是爱心 1 粒子聚成爱心
+var heartTarget=0, heartM=0;             // 0 不是成字 1 粒子聚成王幸怡
 var handPresent=false, lastHandAt=0, rotXTarget=null;
 var palmWorld=new THREE.Vector3(0,0,2.6), palmVel=new THREE.Vector2(0,0);
 var handRotTarget=null; /* 手左右弧动/晃动时，粒子树要转到的角度 */
-var heartGlow=new THREE.Sprite(new THREE.SpriteMaterial({
-  map:glowTexture('rgba(255,90,130,0.85)','rgba(255,40,90,0)'),
-  transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}));
-heartGlow.position.set(0,0.2,-1.2); heartGlow.scale.set(10.6,10.6,1);
-heartGlow.renderOrder=-3;                  /* 垫在实心芯后面，只露边缘光晕不洗掉渐变 */
-scene.add(heartGlow);
+/* 没有大粉光晕：比心时只有粒子拼成的“王幸怡” */
 var palmCursor=new THREE.Sprite(new THREE.SpriteMaterial({
   map:glowTexture('rgba(255,240,200,0.95)','rgba(255,190,80,0)'),
   transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}));
@@ -6030,7 +5953,7 @@ function classify(lm){
 function scatterMode(){
   if(selectedPhoto!==-1) returnPhoto();
   heartTarget=0; setMorph(1); faceFront();
-  setStatus('✋ 张开手掌 · 照片散开，跟着手掌走');
+  setStatus('✋ 张开手掌 · 照片散开，粒子跟着手转');
 }
 function treeMode(){
   if(selectedPhoto!==-1) returnPhoto();
@@ -6040,7 +5963,7 @@ function treeMode(){
 function heartMode(){
   if(selectedPhoto!==-1) returnPhoto();
   setMorph(0); heartTarget=1; faceFront();
-  setStatus('♥ 比心 · 粒子聚成爱心');
+  setStatus('♥ 比心 · 粒子聚成王幸怡');
 }
 function onGesture(g){
   var now=performance.now();
@@ -6114,7 +6037,7 @@ btnGesture.addEventListener('click',function(){
     return camObj.start().then(function(){
       gestureOn=true; video.style.display='block';
       btnGesture.classList.add('on'); btnGesture.textContent='✋ 手势开';
-      setStatus('对着镜头：张掌散开跟手 · 握拳成树 · 比心成爱心');
+      setStatus('对着镜头：张掌散开粒子跟手转 · 握拳成树 · 比心成王幸怡');
     });
   }).catch(function(){
     btnGesture.textContent='✋ 手势';
@@ -6205,13 +6128,7 @@ function animate(){
       rainbowBaseX=(Math.random()-0.5)*5.6;
     }
   }
-  var beat=heartBeat(t);                   /* 粒子/芯/光晕同一双跳节拍 */
-  heartCore.scale.setScalar(1+beat);
-  var hSway=Math.sin(t*0.6)*0.05*heartM;
-  heartCore.rotation.y=hSway;
-  heartGlow.material.opacity=heartM*(0.52+beat*2.2);
-  var hg=10.6*(1+beat*1.1);
-  heartGlow.scale.set(hg,hg,1);
+  /* 比心成字：没有实心爱心芯和大光晕，只有粒子拼成的“王幸怡” */
   palmCursor.position.copy(palmWorld);
   var pcTarget=(gestureOn&&handPresent)?0.85:0;
   palmCursor.material.opacity+=(pcTarget-palmCursor.material.opacity)
