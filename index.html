@@ -5617,23 +5617,9 @@ function updatePhotoCards(now){
       _hQuat.copy(_treeQuat).multiply(card.localQuat);
       scatterAnchor(idx,_anchor);
       _desired.set(0,0,0);
-      if(handPresent&&now-lastHandAt<400){
-        /* 整组照片跟着手掌漂移；手掌靠近哪张，哪张就被推开 */
-        _desired.x=palmWorld.x*0.34;
-        _desired.y=(palmWorld.y-0.2)*0.30;
-        _rep.set(_anchor.x+card.push.x-palmWorld.x,
-                 _anchor.y+card.push.y-palmWorld.y,0);
-        var d=_rep.length(), R=2.5;
-        if(d<R&&d>0.001){
-          var f=(R-d)/R;
-          _desired.addScaledVector(_rep.normalize(),f*f*1.55);
-        }
-        _desired.x+=palmVel.x*0.10;   /* 手掌扫过时带起一阵推力 */
-        _desired.y+=palmVel.y*0.10;
-      }else{                          /* 没手时轻轻漂浮 */
-        _desired.x=Math.sin(t*0.7+idx*2.1)*0.14;
-        _desired.y=Math.cos(t*0.55+idx*1.7)*0.11;
-      }
+      /* 照片不跟手：散开后只轻轻漂浮，手只转粒子 */
+      _desired.x=Math.sin(t*0.7+idx*2.1)*0.14;
+      _desired.y=Math.cos(t*0.55+idx*1.7)*0.11;
       /* 弹簧跟随：灵敏跟手，又不抖 */
       card.pushVel.x+=(_desired.x-card.push.x)*58*dt;
       card.pushVel.y+=(_desired.y-card.push.y)*58*dt;
@@ -5797,6 +5783,7 @@ var morphTarget=0, morph=0;              // 0 聚合 1 散开
 var heartTarget=0, heartM=0;             // 0 不是爱心 1 粒子聚成爱心
 var handPresent=false, lastHandAt=0, rotXTarget=null;
 var palmWorld=new THREE.Vector3(0,0,2.6), palmVel=new THREE.Vector2(0,0);
+var handRotTarget=null; /* 手左右弧动/晃动时，粒子树要转到的角度 */
 var heartGlow=new THREE.Sprite(new THREE.SpriteMaterial({
   map:glowTexture('rgba(255,90,130,0.85)','rgba(255,40,90,0)'),
   transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}));
@@ -6066,13 +6053,13 @@ function onGesture(g){
   else if(g==='heart'&&heartTarget!==1){ heartMode(); lastActAt=now; }
 }
 var lastPalmAt=0;
-function trackPalm(lm){            /* 掌心位置映射到画面，手掌走到哪照片推到哪 */
+function trackPalm(lm){            /* 掌心位置映射到画面：手左右弧动/晃动时，粒子树跟着转；照片不跟手 */
   var cx=(lm[0].x+lm[5].x+lm[9].x+lm[13].x+lm[17].x)/5;
   var cy=(lm[0].y+lm[5].y+lm[9].y+lm[13].y+lm[17].y)/5;
   var dist=camera.position.z-1.2;
   var visH=2*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*dist;
   var visW=visH*camera.aspect;
-  var wx=(1-2*cx)*visW/2*0.92;    /* 前置镜头镜像：手往右，照片往右 */
+  var wx=(1-2*cx)*visW/2*0.92;    /* 前置镜头镜像：手往右，树往右转 */
   var wy=camera.position.y+(1-2*cy)*visH/2*0.92;
   wx=Math.max(-visW/2,Math.min(visW/2,wx));
   wy=Math.max(-4,Math.min(4.2,wy));
@@ -6088,6 +6075,9 @@ function trackPalm(lm){            /* 掌心位置映射到画面，手掌走到
     palmWorld.y+=(wy-palmWorld.y)*0.6;
   }
   lastPalmAt=now; lastHandAt=now; handPresent=true;
+  /* 手的左右位置决定粒子树的转角：手在左，树往左转；手在右，树往右转；
+     左右晃动时转角跟着晃，粒子就跟着动。晃得快时再加一点速度推力。 */
+  handRotTarget=Math.max(-1.4,Math.min(1.4,palmWorld.x*0.45+palmVel.x*0.06));
 }
 btnGesture.addEventListener('click',function(){
   if(gestureOn){
@@ -6158,13 +6148,18 @@ function animate(){
   pUniforms.uHeart.value=heartM;
   fadeUniform.value=Math.max(morph,heartM);
   pUniforms.uTime.value=t;
-  if(rotYTarget!==null&&!dragging){
+  if(handPresent&&nowMs-lastHandAt<400&&handRotTarget!==null&&!dragging&&selectedPhoto===-1){
+    /* 手在动：粒子树跟着手的左右弧动/晃动转，照片不动 */
+    rotY+=(handRotTarget-rotY)*(1-Math.exp(-dtSec*4));
+    rotYTarget=null;
+  }else if(rotYTarget!==null&&!dragging){
     var diff=rotYTarget-rotY;
     rotY+=diff*(1-Math.exp(-dtSec*2.6));   /* 按时间衰减，帧率不同也一样顺滑 */
     if(Math.abs(diff)<0.002){ rotY=rotYTarget; rotYTarget=null; idleAt=nowMs; }
   }else if(!dragging&&selectedPhoto===-1&&morphTarget===0&&heartTarget===0&&nowMs-idleAt>2500){
     rotY+=dtSec*0.21;
   }
+  if(!handPresent||nowMs-lastHandAt>500) handRotTarget=null;
   if(rotXTarget!==null&&!dragging){
     rotX+=(rotXTarget-rotX)*(1-Math.exp(-dtSec*2.6));
     if(Math.abs(rotXTarget-rotX)<0.002){ rotX=rotXTarget; rotXTarget=null; }
